@@ -1,0 +1,116 @@
+1. string -> strings.Builder: замена массива на слайс (для сокращения конкатенации строк -> меньше памяти / аллокаций) 
+       	foundUsers := ""
+   		foundUsers += fmt.Sprintf("[%d] %s <%s>\n", i, user["name"], email)
+
+        |   |   |   |   |   |   |   |   |   |   |   |
+        v   v   v   v   v   v   v   v   v   v   v   v
+
+        var foundUsers strings.Builder
+	    foundUsers.WriteString(fmt.Sprintf("[%d] %s <%s>\n", i, user["name"], email))
+
+2. users -> deleted: убрал слайс с users для работы сразу после чтения (ускорение функции)
+        users := make([]map[string]interface{}, 0)      -> deleted
+	    for _, line := range lines {
+	    	user := make(map[string]interface{})
+	    	// fmt.Printf("%v %v\n", err, line)
+	    	err := json.Unmarshal([]byte(line), &user)
+	    	if err != nil {
+	    		panic(err)
+	    	}
+	    	users = append(users, user)                 -> deleted
+	    }
+
+3. seenBrowsers := []string{} -> seenBrowsers := make(map[string]bool): чтобы с линейной сложностью проверять на наличие объекта в мапе (ускорение функции)
+		seenBrowsers := []string{}
+        notSeenBefore := true
+		for _, item := range seenBrowsers {
+			if item == browser {
+				notSeenBefore = false
+			}
+		}
+		if notSeenBefore {
+			// log.Printf("SLOW New browser: %s, first seen: %s", browser, user["name"])
+			seenBrowsers = append(seenBrowsers, browser)
+			uniqueBrowsers++
+		}        
+        
+        |   |   |   |   |   |   |   |   |   |   |   |
+        v   v   v   v   v   v   v   v   v   v   v   v
+
+        seenBrowsers := make(map[string]bool)
+		if !seenBrowsers[browser] {
+			// log.Printf("SLOW New browser: %s, first seen: %s", browser, user["name"])
+			seenBrowsers[browser] = true
+			uniqueBrowsers++
+		}
+
+4. ioutil.ReadAll(file) -> bufio.NewReader(file): замена чтения всего файла на построчное чтение (уменьшение затрачиваемой памяти)
+        fileContents, err := ioutil.ReadAll(file)
+	    if err != nil {
+		    panic(err)
+	    }
+	    lines := strings.Split(string(fileContents), "\n")
+
+        |   |   |   |   |   |   |   |   |   |   |   |
+        v   v   v   v   v   v   v   v   v   v   v   v
+
+        reader := bufio.NewReader(file)
+	    for {
+		    line, err := reader.ReadBytes('\n')
+		    if err != nil {
+			    break
+		    }
+        }
+
+5. for _, browserRaw := range browsers X2 -> deleted: Совместил два обхода browsers в один (ускорение функции)
+		for _, browserRaw := range browsers {
+				browser, ok := browserRaw.(string)
+				...
+		}
+		for _, browserRaw := range browsers {
+				browser, ok := browserRaw.(string)
+				...
+		}
+
+        |   |   |   |   |   |   |   |   |   |   |   |
+        v   v   v   v   v   v   v   v   v   v   v   v
+
+		for _, browserRaw := range browsers {
+			browser, ok := browserRaw.(string)
+			...
+		}
+
+6. regexp.MatchString("Android", browser) -> strings.Contains(browser, "MSIE"): Замена на более быстрый strings.Contains (Улучшение всех показателей)
+		if ok, err := regexp.MatchString("Android", browser); ok && err == nil {
+			isAndroid = true
+			notSeenBefore := true
+			for _, item := range seenBrowsers {
+				if item == browser {
+					notSeenBefore = false
+				}
+			}
+			if notSeenBefore {
+				// log.Printf("SLOW New browser: %s, first seen: %s", browser, user["name"])
+				seenBrowsers = append(seenBrowsers, browser)
+				uniqueBrowsers++
+			}
+		}
+
+        |   |   |   |   |   |   |   |   |   |   |   |
+        v   v   v   v   v   v   v   v   v   v   v   v
+
+		if strings.Contains(browser, "Android") {
+			isAndroid = true
+			if !seenBrowsers[browser] {
+				// log.Printf("SLOW New browser: %s, first seen: %s", browser, user["name"])
+				seenBrowsers[browser] = true
+				uniqueBrowsers++
+			}
+		}
+
+7. type User struct: Заменид приведение типов от пустых интерфейсов на структуру (Улучшение всех показателей)
+		type User struct {
+		Browsers []string `json:"browsers"`
+		Email    string   `json:"email"`
+		Name     string   `json:"name"`
+		}
